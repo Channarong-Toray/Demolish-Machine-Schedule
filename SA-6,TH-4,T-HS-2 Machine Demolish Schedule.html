@@ -1,0 +1,1943 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบวางแผนการติดตั้งเครื่องจักร (WBS) | Factory Machine Installation Scheduler</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans Thai & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- SheetJS (XLSX) v0.20.1 for Multi-Sheet Excel Export -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .gantt-grid {
+            background-image: linear-gradient(to right, #e2e8f0 1px, transparent 1px);
+        }
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #cbd5e1;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #2563eb;
+            cursor: pointer;
+            margin-top: -4px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-40 border-b border-slate-800">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-amber-500 text-slate-950 p-2.5 rounded-xl shadow-inner flex items-center justify-center">
+                    <i data-lucide="factory" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+                            Factory Machine Installation Scheduler
+                        </h1>
+                        <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            WBS Edition
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400">ระบบวางแผนและติดตามงานติดตั้งเครื่องจักรแบบแยกหมวดงานย่อย (ทำพื้น • ติดตั้งเครื่อง • เดินท่อ • เดินไฟ • ทดสอบระบบ)</p>
+                </div>
+            </div>
+
+            <!-- Primary Header Actions -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openMachineModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>เพิ่มเครื่องจักรใหม่</span>
+                </button>
+                <button onclick="exportToExcel()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                    <span>Export Excel (.xlsx)</span>
+                </button>
+                <div class="relative">
+                    <button onclick="toggleSettingsMenu()" id="settings-btn" class="bg-slate-800 hover:bg-slate-700 text-slate-300 p-2 rounded-lg text-sm border border-slate-700 transition cursor-pointer" title="จัดการข้อมูลระบบ">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                    </button>
+                    <div id="settings-menu" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 text-slate-700 text-sm">
+                        <button onclick="resetToSampleData(); toggleSettingsMenu();" class="w-full text-left px-4 py-2.5 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4 text-blue-600"></i>
+                            <span>รีเซ็ตเป็นข้อมูลตัวอย่างโรงงาน</span>
+                        </button>
+                        <button onclick="requestClearAll(); toggleSettingsMenu();" class="w-full text-left px-4 py-2.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 cursor-pointer">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            <span>ล้างข้อมูลทั้งหมด</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+        <!-- KPI Summary Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Total Machines -->
+            <div class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">จำนวนเครื่องจักร</p>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <h2 id="kpi-machines" class="text-2xl sm:text-3xl font-bold text-slate-800">0</h2>
+                        <span class="text-xs text-slate-500">เครื่อง</span>
+                    </div>
+                    <p id="kpi-zones-count" class="text-xs text-slate-400 mt-1">ครอบคลุม 0 โซนการผลิต</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                    <i data-lucide="cpu" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Total Sub-tasks -->
+            <div class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-blue-600 uppercase tracking-wider">รายการงานย่อยทั้งหมด</p>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <h2 id="kpi-tasks" class="text-2xl sm:text-3xl font-bold text-blue-600">0</h2>
+                        <span class="text-xs text-slate-500">ขั้นตอน (WBS)</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">ทำพื้น • ติดตั้ง • ท่อ • ไฟ • ทดสอบ</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                    <i data-lucide="list-tree" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Overall Progress % -->
+            <div class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 flex items-center justify-between">
+                <div class="w-full pr-3">
+                    <p class="text-xs font-semibold text-amber-600 uppercase tracking-wider">ความคืบหน้าภาพรวม</p>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <h2 id="kpi-progress" class="text-2xl sm:text-3xl font-bold text-slate-800">0%</h2>
+                        <span class="text-xs text-slate-400">(ถ่วงน้ำหนักตามวัน)</span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-1.5 mt-2 overflow-hidden">
+                        <div id="kpi-progress-bar" class="bg-amber-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="gauge" class="w-6 h-6"></i>
+                </div>
+            </div>
+
+            <!-- Completed / In-Progress Counts -->
+            <div class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-emerald-600 uppercase tracking-wider">สถานะงานย่อย</p>
+                    <div class="flex items-center gap-3 mt-1.5">
+                        <div>
+                            <span id="kpi-completed" class="text-xl sm:text-2xl font-bold text-emerald-600">0</span>
+                            <span class="text-xs text-slate-500 block">เสร็จสิ้น</span>
+                        </div>
+                        <div class="h-7 w-px bg-slate-200"></div>
+                        <div>
+                            <span id="kpi-inprogress" class="text-xl sm:text-2xl font-bold text-blue-600">0</span>
+                            <span class="text-xs text-slate-500 block">กำลังทำ</span>
+                        </div>
+                        <div class="h-7 w-px bg-slate-200"></div>
+                        <div>
+                            <span id="kpi-notstarted" class="text-xl sm:text-2xl font-bold text-slate-500">0</span>
+                            <span class="text-xs text-slate-500 block">ยังไม่เริ่ม</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Control Toolbar & Filters -->
+        <section class="bg-white rounded-xl p-4 shadow-xs border border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <!-- Left: Expand/Collapse & View Switcher -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                        <button onclick="setViewMode('split')" id="btn-view-split" class="px-3 py-1.5 text-xs font-semibold rounded-md transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-800 shadow-xs">
+                            <i data-lucide="layout-list" class="w-3.5 h-3.5 text-blue-600"></i>
+                            <span>แสดงควบคู่ (WBS + Gantt)</span>
+                        </button>
+                        <button onclick="setViewMode('table')" id="btn-view-table" class="px-3 py-1.5 text-xs font-semibold rounded-md transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900">
+                            <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+                            <span>ตารางแผนงาน (WBS Table)</span>
+                        </button>
+                        <button onclick="setViewMode('gantt')" id="btn-view-gantt" class="px-3 py-1.5 text-xs font-semibold rounded-md transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900">
+                            <i data-lucide="gantt-chart" class="w-3.5 h-3.5"></i>
+                            <span>แผนภูมิแกนต์ (Gantt Chart)</span>
+                        </button>
+                    </div>
+
+                    <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+
+                    <button onclick="toggleExpandAll(true)" class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="chevrons-down" class="w-3.5 h-3.5"></i>
+                        <span>ขยายทั้งหมด</span>
+                    </button>
+                    <button onclick="toggleExpandAll(false)" class="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 transition flex items-center gap-1 cursor-pointer">
+                        <i data-lucide="chevrons-up" class="w-3.5 h-3.5"></i>
+                        <span>ย่อทั้งหมด</span>
+                    </button>
+                </div>
+
+                <!-- Right: Filters & Search -->
+                <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+                    <!-- Filter by Machine -->
+                    <select id="filter-machine" onchange="renderApp()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700">
+                        <option value="ALL">เครื่องจักรทั้งหมด</option>
+                    </select>
+
+                    <!-- Filter by Category -->
+                    <select id="filter-category" onchange="renderApp()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-slate-700">
+                        <option value="ALL">ทุกหมวดงาน (All Categories)</option>
+                        <option value="flooring">ทำพื้น / ฐานราก (Flooring)</option>
+                        <option value="installation">ติดตั้งเครื่องจักร (Installation)</option>
+                        <option value="piping">เดินท่อ (Piping & Utilities)</option>
+                        <option value="electrical">เดินไฟ (Electrical & Control)</option>
+                        <option value="commissioning">ทดสอบระบบ (Commissioning)</option>
+                        <option value="other">งานอื่นๆ (Other / ETC)</option>
+                    </select>
+
+                    <!-- Search Box -->
+                    <div class="relative w-full sm:w-52">
+                        <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" id="search-input" oninput="renderApp()" placeholder="ค้นหางานย่อย, ทีมช่าง, หมายเหตุ..."
+                            class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Category Color Legend -->
+            <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-slate-500 font-medium">หมวดหมู่งานติดตั้ง:</span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-amber-500"></span> ทำพื้น/ฐานราก
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 border border-blue-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-blue-500"></span> ติดตั้งเครื่องจักร
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800 border border-cyan-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-cyan-500"></span> เดินท่อ (Piping)
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-100 text-orange-800 border border-orange-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-orange-500"></span> เดินไฟ (Electrical)
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span> ทดสอบระบบ
+                    </span>
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 border border-purple-200 font-medium">
+                        <span class="w-2 h-2 rounded-full bg-purple-500"></span> งานอื่นๆ (ETC)
+                    </span>
+                </div>
+                <div class="text-slate-400 flex items-center gap-1">
+                    <span class="inline-block w-0.5 h-3 bg-rose-500"></span>
+                    <span>เส้นสีแดงใน Gantt คือ วันนี้ (Today)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- WBS Schedule Table Section -->
+        <section id="section-table" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="folder-tree" class="w-4 h-4 text-blue-600"></i>
+                    <h3 class="font-bold text-slate-800 text-sm">ตารางโครงสร้างงานติดตั้งเครื่องจักร (Work Breakdown Structure - WBS)</h3>
+                </div>
+                <span class="text-xs text-slate-500 hidden sm:inline">เลื่อนแถบ % เพื่ออัปเดตความคืบหน้าและคำนวณผลรวมเครื่องจักรทันที</span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100/80 text-slate-600 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                            <th class="py-2.5 px-3 font-semibold min-w-[270px]">เครื่องจักร / รายละเอียดงานย่อย</th>
+                            <th class="py-2.5 px-3 font-semibold min-w-[140px]">หมวดงาน / โซน</th>
+                            <th class="py-2.5 px-3 font-semibold min-w-[150px]">ทีมรับผิดชอบ / ผู้รับเหมา</th>
+                            <th class="py-2.5 px-3 font-semibold whitespace-nowrap">วันที่เริ่ม - สิ้นสุด</th>
+                            <th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap">จำนวนวัน</th>
+                            <th class="py-2.5 px-3 font-semibold min-w-[165px]">ความคืบหน้า (%)</th>
+                            <th class="py-2.5 px-3 font-semibold min-w-[160px]">หมายเหตุ / Safety</th>
+                            <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="wbs-table-body" class="divide-y divide-slate-200 text-xs">
+                        <!-- Rendered dynamically -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="table-empty-state" class="hidden py-12 text-center">
+                <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-slate-100 text-slate-400 mb-3">
+                    <i data-lucide="inbox" class="w-6 h-6"></i>
+                </div>
+                <h4 class="text-slate-700 font-semibold text-sm">ไม่พบข้อมูลเครื่องจักรหรือรายการงานย่อยที่ตรงกับเงื่อนไข</h4>
+                <p class="text-slate-500 text-xs mt-1">ลองเปลี่ยนตัวกรองค้นหา หรือคลิกปุ่ม "+ เพิ่มเครื่องจักรใหม่" ด้านบน</p>
+            </div>
+        </section>
+
+        <!-- Interactive Gantt Chart Section -->
+        <section id="section-gantt" class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="gantt-chart" class="w-4 h-4 text-amber-600"></i>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm">แผนภูมิไทม์ไลน์แยกตามงานย่อย (WBS Installation Gantt Chart)</h3>
+                    </div>
+                </div>
+                <div class="text-xs text-slate-500">
+                    คลิกที่แถบงานบน Gantt เพื่อแก้ไขรายละเอียด • นำเมาส์ชี้เพื่อดูข้อมูลสรุป
+                </div>
+            </div>
+
+            <div id="gantt-container" class="overflow-x-auto relative">
+                <!-- Gantt Chart rendered dynamically -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Floating Tooltip for Gantt Bars -->
+    <div id="gantt-tooltip" class="fixed pointer-events-none hidden z-50 bg-slate-900/95 text-white text-xs rounded-xl p-3 shadow-xl border border-slate-700 max-w-xs space-y-1">
+    </div>
+
+    <!-- Modal 1: Add / Edit Machine (with Quick Template Checklist) -->
+    <div id="machine-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-200 my-auto">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <h3 id="machine-modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="cpu" class="w-5 h-5 text-amber-400"></i>
+                    <span>เพิ่มเครื่องจักรใหม่</span>
+                </h3>
+                <button onclick="closeMachineModal()" class="text-slate-400 hover:text-white transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="machine-form" onsubmit="saveMachine(event)" class="p-6 space-y-4">
+                <input type="hidden" id="edit-machine-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสเครื่องจักร (Code) *</label>
+                        <input type="text" id="m-code" required placeholder="เช่น MC-04"
+                            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อเครื่องจักร (Machine Name) *</label>
+                        <input type="text" id="m-name" required placeholder="เช่น Stenter Machine #3, Auto Packing Line"
+                            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">โซน / สายการผลิต (Zone / Line) *</label>
+                    <input type="text" id="m-zone" required placeholder="เช่น Line A - Dyeing & Finishing"
+                        class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+
+                <!-- Quick Template Checklist (Shown when adding a new machine) -->
+                <div id="template-checklist-box" class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i>
+                                <span>สร้างรายการงานย่อยมาตรฐานอัตโนมัติ (Quick Template Checklist)</span>
+                            </h4>
+                            <p class="text-[11px] text-slate-500">เลือกขั้นตอนที่ต้องการและกำหนดจำนวนวัน ระบบจะสร้างตารางงานเรียงต่อเนื่องให้อัตโนมัติ</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-[11px] font-semibold text-slate-600">วันเริ่มโครงการ:</label>
+                            <input type="date" id="template-start-date" class="px-2 py-1 text-xs border border-slate-300 rounded-md bg-white">
+                        </div>
+                    </div>
+
+                    <div class="space-y-2 max-h-56 overflow-y-auto pr-1" id="template-items-container">
+                        <!-- Rendered via JS -->
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeMachineModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                        <i data-lucide="save" class="w-4 h-4"></i>
+                        <span>บันทึกข้อมูลเครื่องจักร</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal 2: Add / Edit Sub-task -->
+    <div id="subtask-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-200 my-auto">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div>
+                    <h3 id="subtask-modal-title" class="font-bold text-base flex items-center gap-2">
+                        <i data-lucide="wrench" class="w-4 h-4 text-amber-400"></i>
+                        <span>เพิ่มรายการงานย่อย</span>
+                    </h3>
+                    <p id="subtask-machine-label" class="text-xs text-slate-400 mt-0.5">เครื่องจักร: -</p>
+                </div>
+                <button onclick="closeSubtaskModal()" class="text-slate-400 hover:text-white transition cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="subtask-form" onsubmit="saveSubtask(event)" class="p-6 space-y-4">
+                <input type="hidden" id="st-machine-id">
+                <input type="hidden" id="st-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">หมวดหมู่งาน (Work Category) *</label>
+                        <select id="st-category" onchange="suggestTaskTitle()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white">
+                            <option value="flooring">ทำพื้น / ฐานราก (Flooring)</option>
+                            <option value="installation">ติดตั้งเครื่องจักร (Installation)</option>
+                            <option value="piping">เดินท่อ (Piping & Utilities)</option>
+                            <option value="electrical">เดินไฟ (Electrical & Control)</option>
+                            <option value="commissioning">ทดสอบระบบ (Commissioning)</option>
+                            <option value="other">งานอื่นๆ (Other / ETC)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ทีมรับผิดชอบ / ผู้รับเหมา *</label>
+                        <input type="text" id="st-team" required placeholder="เช่น ทีมโยธา, ทีมช่างกล/Rigging, ทีมไฟฟ้า"
+                            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">รายละเอียดงานย่อย (Task Title) *</label>
+                    <input type="text" id="st-title" required placeholder="เช่น เทพื้นคอนกรีตเสริมเหล็กและฝัง Anchor Bolt"
+                        class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">วันที่เริ่ม (Start Date) *</label>
+                        <input type="date" id="st-start" required
+                            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">วันที่สิ้นสุด (End Date) *</label>
+                        <input type="date" id="st-end" required
+                            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="text-xs font-semibold text-slate-700">ความคืบหน้า (Progress)</label>
+                        <span id="st-progress-val" class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">0%</span>
+                    </div>
+                    <input type="range" id="st-progress" min="0" max="100" step="5" value="0"
+                        oninput="document.getElementById('st-progress-val').innerText = this.value + '%'"
+                        class="w-full cursor-pointer">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">หมายเหตุ / ข้อควรระวังหน้างาน (Notes / Safety)</label>
+                    <input type="text" id="st-notes" placeholder="เช่น ใช้รถ A-Frame ปรับล้อชิดขอบรับแรงกด Pulley, ขอใบอนุญาต Work Permit"
+                        class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                </div>
+
+                <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                    <button type="button" onclick="closeSubtaskModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                        <span>บันทึกงานย่อย</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h4 id="confirm-title" class="font-bold text-slate-800 text-base">ยืนยันการดำเนินการ</h4>
+                    <p id="confirm-msg" class="text-xs text-slate-600 mt-1 leading-relaxed">คุณต้องการดำเนินการนี้ใช่หรือไม่?</p>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+                    ยกเลิก
+                </button>
+                <button id="confirm-yes-btn" class="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg transition cursor-pointer">
+                    ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-medium flex items-center gap-2.5 transform translate-y-20 opacity-0 transition-all duration-300 z-50 border border-slate-700">
+        <i id="toast-icon" data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-text">บันทึกเรียบร้อย</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. CONFIGURATION & CATEGORY DEFINITIONS
+        // ==========================================
+        const STORAGE_KEY = 'factory_wbs_scheduler_v2';
+
+        const CATEGORIES = {
+            flooring: {
+                key: 'flooring',
+                label: 'ทำพื้น/ฐานราก',
+                enLabel: 'Foundation / Flooring',
+                badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
+                barClass: 'bg-amber-500 border-amber-600',
+                dotClass: 'bg-amber-500',
+                defaultTitle: 'ทำพื้น/ฐานราก และฝัง Anchor Bolt',
+                defaultTeam: 'ทีมโยธา (Civil)',
+                defaultDays: 4
+            },
+            installation: {
+                key: 'installation',
+                label: 'ติดตั้งเครื่องจักร',
+                enLabel: 'Machine Installation',
+                badgeClass: 'bg-blue-100 text-blue-800 border-blue-200',
+                barClass: 'bg-blue-500 border-blue-600',
+                dotClass: 'bg-blue-500',
+                defaultTitle: 'ยกย้าย ประกอบ และปรับระดับเครื่องจักร (Alignment)',
+                defaultTeam: 'ทีมช่างกล / Rigging',
+                defaultDays: 5
+            },
+            piping: {
+                key: 'piping',
+                label: 'เดินท่อ',
+                enLabel: 'Piping & Utilities',
+                badgeClass: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+                barClass: 'bg-cyan-500 border-cyan-600',
+                dotClass: 'bg-cyan-500',
+                defaultTitle: 'เดินท่อลม (Air), ท่อน้ำหล่อเย็น และท่อไอน้ำ',
+                defaultTeam: 'ทีมเดินท่อ (Piping)',
+                defaultDays: 3
+            },
+            electrical: {
+                key: 'electrical',
+                label: 'เดินไฟ',
+                enLabel: 'Electrical & Control',
+                badgeClass: 'bg-orange-100 text-orange-800 border-orange-200',
+                barClass: 'bg-orange-500 border-orange-600',
+                dotClass: 'bg-orange-500',
+                defaultTitle: 'เดินสายไฟเมน ติดตั้งตู้คอนโทรล MDB และระบบ Ground',
+                defaultTeam: 'ทีมไฟฟ้า (Electrical)',
+                defaultDays: 3
+            },
+            commissioning: {
+                key: 'commissioning',
+                label: 'ทดสอบระบบ',
+                enLabel: 'Commissioning',
+                badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                barClass: 'bg-emerald-500 border-emerald-600',
+                dotClass: 'bg-emerald-500',
+                defaultTitle: 'ทดสอบเดินเครื่องเปล่าและทดสอบการผลิต (Trial Run)',
+                defaultTeam: 'วิศวกรโครงการ & Vendor',
+                defaultDays: 2
+            },
+            other: {
+                key: 'other',
+                label: 'งานอื่นๆ (ETC)',
+                enLabel: 'Other / Safety / Guards',
+                badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
+                barClass: 'bg-purple-500 border-purple-600',
+                dotClass: 'bg-purple-500',
+                defaultTitle: 'ติดตั้งการ์ดป้องกันและอุปกรณ์ความปลอดภัยเพิ่มเติม',
+                defaultTeam: 'ทีมซ่อมบำรุง / Safety',
+                defaultDays: 2
+            }
+        };
+
+        let machines = [];
+        let viewMode = 'split'; // 'split', 'table', 'gantt'
+        let confirmCallback = null;
+
+        // ==========================================
+        // 2. DATE HELPERS & SAMPLE DATA
+        // ==========================================
+        function getRelativeDate(offsetDays) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            return d.toISOString().split('T')[0];
+        }
+
+        function addDays(dateStr, daysToAdd) {
+            const d = new Date(dateStr);
+            d.setDate(d.getDate() + daysToAdd);
+            return d.toISOString().split('T')[0];
+        }
+
+        function getDurationDays(startStr, endStr) {
+            if (!startStr || !endStr) return 1;
+            const s = new Date(startStr);
+            const e = new Date(endStr);
+            const diff = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+            return diff > 0 ? diff : 1;
+        }
+
+        function formatThaiDate(dateStr) {
+            if (!dateStr) return '-';
+            const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            const d = new Date(dateStr);
+            const day = String(d.getDate()).padStart(2, '0');
+            const month = months[d.getMonth()];
+            const year = String(d.getFullYear() + 543).slice(-2);
+            return `${day} ${month} ${year}`;
+        }
+
+        function getSampleFactoryData() {
+            return [
+                {
+                    id: 'mc-1',
+                    code: 'MC-01',
+                    name: 'Stenter Machine #2 (เครื่องอบและดึงหน้าผ้า)',
+                    zone: 'Line A - Dyeing & Finishing',
+                    expanded: true,
+                    subtasks: [
+                        {
+                            id: 'st-101',
+                            category: 'flooring',
+                            title: 'ตัดพื้นและเทฐานรากคอนกรีตเสริมเหล็ก + ปรับระดับราง',
+                            team: 'ทีมโยธา (บ.ซีวิลโปร)',
+                            startDate: getRelativeDate(-10),
+                            endDate: getRelativeDate(-6),
+                            progress: 100,
+                            notes: 'ตรวจสอบค่าความเรียบพื้น (Level Tolerance ±1.5 mm)'
+                        },
+                        {
+                            id: 'st-102',
+                            category: 'installation',
+                            title: 'ยกย้าย Chamber 1-6 วางตำแหน่งและประกอบโซ่ขับ',
+                            team: 'ทีมช่างกล / Rigging',
+                            startDate: getRelativeDate(-5),
+                            endDate: getRelativeDate(0),
+                            progress: 85,
+                            notes: 'ใช้รถ A-Frame 10 ตัน ปรับล้อชิดขอบรับแรงกด Pulley ป้องกันการกระดก'
+                        },
+                        {
+                            id: 'st-103',
+                            category: 'piping',
+                            title: 'เดินท่อไอน้ำ (Steam), ท่อน้ำมันร้อน (Thermal Oil) และท่อระบายอากาศ',
+                            team: 'ทีมเดินท่อ (Piping)',
+                            startDate: getRelativeDate(-2),
+                            endDate: getRelativeDate(3),
+                            progress: 40,
+                            notes: 'ทดสอบแรงดัน Hydrostatic Test 12 Bar ก่อนหุ้มฉนวน'
+                        },
+                        {
+                            id: 'st-104',
+                            category: 'electrical',
+                            title: 'เดินสายไฟเมนเข้าตู้ Inverter และเชื่อมต่อ PLC Sensor',
+                            team: 'ทีมไฟฟ้า (Electrical)',
+                            startDate: getRelativeDate(1),
+                            endDate: getRelativeDate(4),
+                            progress: 15,
+                            notes: 'ขอใบอนุญาตทำงานเกี่ยวกับไฟฟ้า (Electrical Work Permit)'
+                        },
+                        {
+                            id: 'st-105',
+                            category: 'commissioning',
+                            title: 'ทดสอบเดินเครื่องเปล่า ปรับตั้งความตึงผ้า และส่งมอบงาน',
+                            team: 'วิศวกรโครงการ & Vendor',
+                            startDate: getRelativeDate(5),
+                            endDate: getRelativeDate(7),
+                            progress: 0,
+                            notes: 'ทดสอบอุณหภูมิสูงสุด 210°C ต่อเนื่อง 4 ชม.'
+                        }
+                    ]
+                },
+                {
+                    id: 'mc-2',
+                    code: 'MC-02',
+                    name: 'Net Dryer & Vacuum Unit (เครื่องอบแห้งและดูดความชื้น)',
+                    zone: 'Line A - Dyeing & Finishing',
+                    expanded: true,
+                    subtasks: [
+                        {
+                            id: 'st-201',
+                            category: 'flooring',
+                            title: 'ทำแท่นปูนรับชุดพัดลม Vacuum และติดตั้งแผ่นยางกันสะเทือน',
+                            team: 'ทีมโยธา (Civil)',
+                            startDate: getRelativeDate(-7),
+                            endDate: getRelativeDate(-5),
+                            progress: 100,
+                            notes: 'ติดตั้ง Vibration Pad ครบ 8 จุด'
+                        },
+                        {
+                            id: 'st-202',
+                            category: 'installation',
+                            title: 'ติดตั้งตัวเครื่อง Net Dryer และชุดท่อดูด Vacuum',
+                            team: 'ทีมช่างกล / Rigging',
+                            startDate: getRelativeDate(-4),
+                            endDate: getRelativeDate(-1),
+                            progress: 100,
+                            notes: 'ตรวจสอบศูนย์เพลา Laser Alignment เรียบร้อย'
+                        },
+                        {
+                            id: 'st-203',
+                            category: 'piping',
+                            title: 'เดินท่อน้ำทิ้ง Drain, ท่อลม Pneumatic และวาล์วควบคุม',
+                            team: 'ทีมเดินท่อ (Piping)',
+                            startDate: getRelativeDate(-1),
+                            endDate: getRelativeDate(2),
+                            progress: 65,
+                            notes: 'ติดตั้ง Strainer และ Pressure Gauge หน้าเครื่อง'
+                        },
+                        {
+                            id: 'st-204',
+                            category: 'electrical',
+                            title: 'เดินสายไฟมอเตอร์ Blower 75kW และวายริ่งตู้ควบคุม',
+                            team: 'ทีมไฟฟ้า (Electrical)',
+                            startDate: getRelativeDate(0),
+                            endDate: getRelativeDate(3),
+                            progress: 30,
+                            notes: 'ตรวจสอบทิศทางการหมุนมอเตอร์ (Phase Sequence)'
+                        },
+                        {
+                            id: 'st-205',
+                            category: 'commissioning',
+                            title: 'ทดสอบแรงดูด Vacuum และวัดระดับเสียง/การสั่นสะเทือน',
+                            team: 'วิศวกรซ่อมบำรุง & Vendor',
+                            startDate: getRelativeDate(4),
+                            endDate: getRelativeDate(5),
+                            progress: 0,
+                            notes: 'ค่าความสั่นสะเทือนต้องไม่เกิน 2.8 mm/s'
+                        }
+                    ]
+                },
+                {
+                    id: 'mc-3',
+                    code: 'MC-03',
+                    name: 'A-Frame Batching System (ชุดม้วนผ้าและลำเลียงอัตโนมัติ)',
+                    zone: 'Line B - Inspection & Packing',
+                    expanded: true,
+                    subtasks: [
+                        {
+                            id: 'st-301',
+                            category: 'flooring',
+                            title: 'เคลือบพื้น Epoxy Heavy Duty และตีเส้นแนวรางรถ A-Frame',
+                            team: 'ทีมโยธา & Safety',
+                            startDate: getRelativeDate(-3),
+                            endDate: getRelativeDate(-1),
+                            progress: 100,
+                            notes: 'รอพื้น Epoxy แห้งสนิท 24 ชม. ก่อนนำรถเข้าพื้นที่'
+                        },
+                        {
+                            id: 'st-302',
+                            category: 'installation',
+                            title: 'ติดตั้งชุดขับม้วนผ้า (Batching Drive) และรางไกด์นำผ้า',
+                            team: 'ทีมช่างกล (Mechanical)',
+                            startDate: getRelativeDate(0),
+                            endDate: getRelativeDate(2),
+                            progress: 50,
+                            notes: 'ตรวจสอบระยะห่างล้อรถ A-Frame ให้ชิดขอบรับแนวแรงกดพอดี'
+                        },
+                        {
+                            id: 'st-303',
+                            category: 'electrical',
+                            title: 'ติดตั้งเซนเซอร์ตรวจจับขอบผ้า (Edge Guider) และม่านแสงนิรภัย',
+                            team: 'ทีมไฟฟ้า & Automation',
+                            startDate: getRelativeDate(2),
+                            endDate: getRelativeDate(4),
+                            progress: 0,
+                            notes: 'ทดสอบปุ่ม Emergency Stop และ Safety Light Curtain'
+                        },
+                        {
+                            id: 'st-304',
+                            category: 'other',
+                            title: 'ติดตั้งการ์ดครอบลูกกลิ้งและป้ายเตือนความปลอดภัย (Safety Guard)',
+                            team: 'ทีมซ่อมบำรุง / Safety',
+                            startDate: getRelativeDate(4),
+                            endDate: getRelativeDate(5),
+                            progress: 0,
+                            notes: 'ตรวจรับร่วมกับเจ้าหน้าที่ จป.วิชาชีพ'
+                        }
+                    ]
+                }
+            ];
+        }
+
+        // ==========================================
+        // 3. AUTO-ROLLUP LOGIC (MACHINE FROM SUBTASKS)
+        // ==========================================
+        function getMachineRollup(machine) {
+            const subs = machine.subtasks || [];
+            if (subs.length === 0) {
+                const today = getRelativeDate(0);
+                return {
+                    startDate: today,
+                    endDate: today,
+                    duration: 0,
+                    progress: 0,
+                    completedCount: 0,
+                    totalCount: 0,
+                    statusLabel: 'ยังไม่มีงานย่อย'
+                };
+            }
+
+            let minStart = subs[0].startDate;
+            let maxEnd = subs[0].endDate;
+            let totalWeightedProgress = 0;
+            let totalWeightDays = 0;
+            let completedCount = 0;
+
+            subs.forEach(st => {
+                if (st.startDate < minStart) minStart = st.startDate;
+                if (st.endDate > maxEnd) maxEnd = st.endDate;
+
+                const days = getDurationDays(st.startDate, st.endDate);
+                const prog = Number(st.progress || 0);
+                totalWeightedProgress += prog * days;
+                totalWeightDays += days;
+
+                if (prog >= 100) completedCount++;
+            });
+
+            const overallProgress = totalWeightDays > 0
+                ? Math.round(totalWeightedProgress / totalWeightDays)
+                : 0;
+
+            const spanDuration = getDurationDays(minStart, maxEnd);
+
+            let statusLabel = 'ยังไม่เริ่ม';
+            if (overallProgress === 100) statusLabel = 'เสร็จสิ้น';
+            else if (overallProgress > 0) statusLabel = 'กำลังดำเนินการ';
+
+            return {
+                startDate: minStart,
+                endDate: maxEnd,
+                duration: spanDuration,
+                progress: overallProgress,
+                completedCount,
+                totalCount: subs.length,
+                statusLabel
+            };
+        }
+
+        // ==========================================
+        // 4. INITIALIZATION & STORAGE
+        // ==========================================
+        function initApp() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    machines = JSON.parse(saved);
+                } catch (e) {
+                    machines = getSampleFactoryData();
+                }
+            } else {
+                machines = getSampleFactoryData();
+                saveToStorage();
+            }
+            renderApp();
+        }
+
+        function saveToStorage() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(machines));
+        }
+
+        function resetToSampleData() {
+            machines = getSampleFactoryData();
+            saveToStorage();
+            renderApp();
+            showToast('รีเซ็ตเป็นข้อมูลตัวอย่างโรงงานเรียบร้อยแล้ว');
+        }
+
+        function requestClearAll() {
+            openConfirmModal(
+                'ล้างข้อมูลเครื่องจักรทั้งหมด',
+                'รายการเครื่องจักรและงานย่อยทั้งหมดจะถูกลบออกจากระบบ คุณแน่ใจหรือไม่?',
+                () => {
+                    machines = [];
+                    saveToStorage();
+                    renderApp();
+                    showToast('ล้างข้อมูลทั้งหมดเรียบร้อยแล้ว', 'warning');
+                }
+            );
+        }
+
+        // ==========================================
+        // 5. FILTERING & VIEW CONTROLS
+        // ==========================================
+        function setViewMode(mode) {
+            viewMode = mode;
+            const secTable = document.getElementById('section-table');
+            const secGantt = document.getElementById('section-gantt');
+
+            const btnSplit = document.getElementById('btn-view-split');
+            const btnTable = document.getElementById('btn-view-table');
+            const btnGantt = document.getElementById('btn-view-gantt');
+
+            const activeClass = 'px-3 py-1.5 text-xs font-semibold rounded-md transition flex items-center gap-1.5 cursor-pointer bg-white text-slate-800 shadow-xs';
+            const inactiveClass = 'px-3 py-1.5 text-xs font-semibold rounded-md transition flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900';
+
+            btnSplit.className = mode === 'split' ? activeClass : inactiveClass;
+            btnTable.className = mode === 'table' ? activeClass : inactiveClass;
+            btnGantt.className = mode === 'gantt' ? activeClass : inactiveClass;
+
+            if (mode === 'split') {
+                secTable.classList.remove('hidden');
+                secGantt.classList.remove('hidden');
+            } else if (mode === 'table') {
+                secTable.classList.remove('hidden');
+                secGantt.classList.add('hidden');
+            } else if (mode === 'gantt') {
+                secTable.classList.add('hidden');
+                secGantt.classList.remove('hidden');
+            }
+        }
+
+        function toggleExpandMachine(machineId) {
+            const m = machines.find(x => x.id === machineId);
+            if (m) {
+                m.expanded = !m.expanded;
+                saveToStorage();
+                renderApp();
+            }
+        }
+
+        function toggleExpandAll(expandState) {
+            machines.forEach(m => m.expanded = expandState);
+            saveToStorage();
+            renderApp();
+        }
+
+        function updateMachineFilterDropdown() {
+            const select = document.getElementById('filter-machine');
+            const current = select.value;
+            select.innerHTML = `<option value="ALL">เครื่องจักรทั้งหมด (${machines.length})</option>`;
+            machines.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.id;
+                opt.textContent = `${m.code} - ${m.name}`;
+                select.appendChild(opt);
+            });
+            if (machines.some(m => m.id === current)) {
+                select.value = current;
+            }
+        }
+
+        function getFilteredHierarchy() {
+            const filterMachineId = document.getElementById('filter-machine').value;
+            const filterCat = document.getElementById('filter-category').value;
+            const search = document.getElementById('search-input').value.toLowerCase().trim();
+
+            return machines
+                .filter(m => filterMachineId === 'ALL' || m.id === filterMachineId)
+                .map(m => {
+                    const machineMatch = !search ||
+                        m.code.toLowerCase().includes(search) ||
+                        m.name.toLowerCase().includes(search) ||
+                        m.zone.toLowerCase().includes(search);
+
+                    const filteredSubtasks = (m.subtasks || []).filter(st => {
+                        const catMatch = filterCat === 'ALL' || st.category === filterCat;
+                        const textMatch = machineMatch ||
+                            st.title.toLowerCase().includes(search) ||
+                            (st.team && st.team.toLowerCase().includes(search)) ||
+                            (st.notes && st.notes.toLowerCase().includes(search));
+                        return catMatch && textMatch;
+                    });
+
+                    // If filtering by specific category, only show machines that have matching subtasks
+                    if (filterCat !== 'ALL' && filteredSubtasks.length === 0) {
+                        return null;
+                    }
+                    // If searching text and neither machine nor any subtask matches
+                    if (search && !machineMatch && filteredSubtasks.length === 0) {
+                        return null;
+                    }
+
+                    return {
+                        ...m,
+                        visibleSubtasks: filteredSubtasks
+                    };
+                })
+                .filter(Boolean);
+        }
+
+        // ==========================================
+        // 6. MAIN RENDER PIPELINE (KPI, TABLE, GANTT)
+        // ==========================================
+        function renderApp() {
+            updateMachineFilterDropdown();
+            updateKPICards();
+            const filteredData = getFilteredHierarchy();
+            renderWBSTable(filteredData);
+            renderWBSGantt(filteredData);
+            lucide.createIcons();
+        }
+
+        function updateKPICards() {
+            const totalMachines = machines.length;
+            const uniqueZones = new Set(machines.map(m => m.zone).filter(Boolean)).size;
+
+            let totalTasks = 0;
+            let completedTasks = 0;
+            let inProgressTasks = 0;
+            let notStartedTasks = 0;
+            let totalWeightedProg = 0;
+            let totalWeightDays = 0;
+
+            machines.forEach(m => {
+                (m.subtasks || []).forEach(st => {
+                    totalTasks++;
+                    const prog = Number(st.progress || 0);
+                    const days = getDurationDays(st.startDate, st.endDate);
+                    totalWeightedProg += prog * days;
+                    totalWeightDays += days;
+
+                    if (prog >= 100) completedTasks++;
+                    else if (prog > 0) inProgressTasks++;
+                    else notStartedTasks++;
+                });
+            });
+
+            const overallProg = totalWeightDays > 0 ? Math.round(totalWeightedProg / totalWeightDays) : 0;
+
+            document.getElementById('kpi-machines').innerText = totalMachines;
+            document.getElementById('kpi-zones-count').innerText = `ครอบคลุม ${uniqueZones} โซนการผลิต`;
+            document.getElementById('kpi-tasks').innerText = totalTasks;
+            document.getElementById('kpi-progress').innerText = overallProg + '%';
+            document.getElementById('kpi-progress-bar').style.width = overallProg + '%';
+            document.getElementById('kpi-completed').innerText = completedTasks;
+            document.getElementById('kpi-inprogress').innerText = inProgressTasks;
+            document.getElementById('kpi-notstarted').innerText = notStartedTasks;
+        }
+
+        // ==========================================
+        // 7. RENDER WBS HIERARCHICAL TABLE
+        // ==========================================
+        function renderWBSTable(filteredData) {
+            const tbody = document.getElementById('wbs-table-body');
+            const emptyState = document.getElementById('table-empty-state');
+
+            if (filteredData.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            let html = '';
+
+            filteredData.forEach(machine => {
+                const rollup = getMachineRollup(machine);
+                const isExpanded = machine.expanded !== false;
+                const parentBarColor = rollup.progress === 100 ? 'bg-emerald-500' : rollup.progress > 0 ? 'bg-blue-600' : 'bg-slate-400';
+
+                // PARENT MACHINE ROW
+                html += `
+                    <tr class="bg-slate-100/90 hover:bg-slate-200/70 transition border-t-2 border-slate-300 font-medium">
+                        <td class="py-3 px-3">
+                            <div class="flex items-center gap-2">
+                                <button onclick="toggleExpandMachine('${machine.id}')" class="w-6 h-6 rounded-md bg-white border border-slate-300 hover:bg-slate-50 flex items-center justify-center text-slate-700 shrink-0 cursor-pointer" title="${isExpanded ? 'ย่อรายการงานย่อย' : 'ขยายรายการงานย่อย'}">
+                                    <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-4 h-4"></i>
+                                </button>
+                                <div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-amber-400">${escapeHtml(machine.code)}</span>
+                                        <span class="font-bold text-slate-900 text-xs sm:text-sm">${escapeHtml(machine.name)}</span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">
+                                        งานย่อยเสร็จแล้ว ${rollup.completedCount}/${rollup.totalCount} ขั้นตอน
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3 px-3">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 text-[11px] font-semibold">
+                                <i data-lucide="map-pin" class="w-3 h-3 text-amber-500"></i>
+                                ${escapeHtml(machine.zone)}
+                            </span>
+                        </td>
+                        <td class="py-3 px-3 text-slate-500 text-[11px]">
+                            รวมทุกทีมปฏิบัติงาน
+                        </td>
+                        <td class="py-3 px-3 whitespace-nowrap font-semibold text-slate-800">
+                            ${rollup.totalCount > 0 ? `${formatThaiDate(rollup.startDate)} - ${formatThaiDate(rollup.endDate)}` : '-'}
+                        </td>
+                        <td class="py-3 px-3 text-center whitespace-nowrap">
+                            <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 font-bold text-[11px]">
+                                ${rollup.duration} วัน
+                            </span>
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="flex items-center justify-between text-[11px] mb-1">
+                                <span class="font-bold text-slate-800">${rollup.progress}%</span>
+                                <span class="text-[10px] ${rollup.progress === 100 ? 'text-emerald-600 font-bold' : 'text-slate-500'}">${rollup.statusLabel}</span>
+                            </div>
+                            <div class="w-full bg-slate-300 rounded-full h-2 overflow-hidden">
+                                <div class="${parentBarColor} h-2 rounded-full transition-all duration-300" style="width: ${rollup.progress}%"></div>
+                            </div>
+                        </td>
+                        <td class="py-3 px-3 text-[11px] text-slate-500">
+                            คำนวณอัตโนมัติจากงานย่อย
+                        </td>
+                        <td class="py-3 px-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openSubtaskModal('${machine.id}')" class="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[11px] font-semibold shadow-xs transition flex items-center gap-1 cursor-pointer" title="เพิ่มงานย่อยให้เครื่องนี้">
+                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                    <span>เพิ่มงานย่อย</span>
+                                </button>
+                                <button onclick="openMachineModal('${machine.id}')" class="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-white rounded-lg transition cursor-pointer" title="แก้ไขข้อมูลเครื่องจักร">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteMachine('${machine.id}')" class="p-1.5 text-slate-600 hover:text-rose-600 hover:bg-white rounded-lg transition cursor-pointer" title="ลบเครื่องจักร">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                // CHILD SUB-TASK ROWS
+                if (isExpanded) {
+                    const subs = machine.visibleSubtasks || [];
+                    if (subs.length === 0) {
+                        html += `
+                            <tr class="bg-white">
+                                <td colspan="8" class="py-4 px-10 text-center text-xs text-slate-400">
+                                    ยังไม่มีรายการงานย่อยในเครื่องนี้ — กดปุ่ม <button onclick="openSubtaskModal('${machine.id}')" class="text-blue-600 underline font-semibold cursor-pointer">+ เพิ่มงานย่อย</button> เพื่อเพิ่มขั้นตอน (เช่น ทำพื้น, ติดตั้งเครื่อง, เดินท่อ, เดินไฟ)
+                                </td>
+                            </tr>
+                        `;
+                    } else {
+                        subs.forEach((st, idx) => {
+                            const cat = CATEGORIES[st.category] || CATEGORIES.other;
+                            const days = getDurationDays(st.startDate, st.endDate);
+                            const prog = Number(st.progress || 0);
+                            const barFill = prog === 100 ? 'bg-emerald-500' : cat.dotClass;
+
+                            html += `
+                                <tr class="bg-white hover:bg-blue-50/40 transition group">
+                                    <td class="py-2.5 px-3 pl-9">
+                                        <div class="flex items-start gap-2">
+                                            <span class="text-slate-300 select-none mt-0.5">└─</span>
+                                            <div>
+                                                <div class="font-medium text-slate-800 leading-snug">${escapeHtml(st.title)}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${cat.badgeClass}">
+                                            <span class="w-1.5 h-1.5 rounded-full ${cat.dotClass}"></span>
+                                            ${cat.label}
+                                        </span>
+                                    </td>
+                                    <td class="py-2.5 px-3 text-slate-700">
+                                        <div class="flex items-center gap-1.5">
+                                            <i data-lucide="hard-hat" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                                            <span class="truncate max-w-[140px]" title="${escapeHtml(st.team)}">${escapeHtml(st.team || '-')}</span>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                                        ${formatThaiDate(st.startDate)} - ${formatThaiDate(st.endDate)}
+                                    </td>
+                                    <td class="py-2.5 px-3 text-center whitespace-nowrap text-slate-600">
+                                        ${days} วัน
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        <div class="flex items-center gap-2">
+                                            <input type="range" min="0" max="100" step="5" value="${prog}"
+                                                oninput="updateSubtaskProgress('${machine.id}', '${st.id}', this.value)"
+                                                class="w-24 cursor-pointer" title="เลื่อนเพื่อปรับ % ความคืบหน้า">
+                                            <span class="w-9 text-right font-bold text-[11px] ${prog === 100 ? 'text-emerald-600' : 'text-slate-700'}">${prog}%</span>
+                                        </div>
+                                        <div class="w-24 bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                                            <div class="${barFill} h-1 rounded-full transition-all" style="width: ${prog}%"></div>
+                                        </div>
+                                    </td>
+                                    <td class="py-2.5 px-3">
+                                        ${st.notes ? `
+                                            <div class="inline-flex items-start gap-1 bg-slate-50 border border-slate-200 rounded px-2 py-1 text-[11px] text-slate-600 max-w-[200px]" title="${escapeHtml(st.notes)}">
+                                                <i data-lucide="info" class="w-3.5 h-3.5 text-blue-500 shrink-0 mt-0.5"></i>
+                                                <span class="line-clamp-2">${escapeHtml(st.notes)}</span>
+                                            </div>
+                                        ` : '<span class="text-slate-300">-</span>'}
+                                    </td>
+                                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                                        <div class="inline-flex items-center gap-0.5">
+                                            <button onclick="moveSubtask('${machine.id}', '${st.id}', -1)" ${idx === 0 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded cursor-pointer" title="เลื่อนขึ้น">
+                                                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                            <button onclick="moveSubtask('${machine.id}', '${st.id}', 1)" ${idx === subs.length - 1 ? 'disabled' : ''} class="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-25 rounded cursor-pointer" title="เลื่อนลง">
+                                                <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                            <button onclick="openSubtaskModal('${machine.id}', '${st.id}')" class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer" title="แก้ไขงานย่อย">
+                                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                            <button onclick="deleteSubtask('${machine.id}', '${st.id}')" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer" title="ลบงานย่อย">
+                                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        });
+                    }
+                }
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        // ==========================================
+        // 8. RENDER INTERACTIVE WBS GANTT CHART
+        // ==========================================
+        function renderWBSGantt(filteredData) {
+            const container = document.getElementById('gantt-container');
+
+            if (filteredData.length === 0) {
+                container.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">ไม่มีข้อมูลแสดงบนแผนภูมิแกนต์</div>`;
+                return;
+            }
+
+            // Determine Timeline Date Range
+            let minDateStr = null;
+            let maxDateStr = null;
+
+            filteredData.forEach(m => {
+                (m.visibleSubtasks || []).forEach(st => {
+                    if (!minDateStr || st.startDate < minDateStr) minDateStr = st.startDate;
+                    if (!maxDateStr || st.endDate > maxDateStr) maxDateStr = st.endDate;
+                });
+            });
+
+            if (!minDateStr || !maxDateStr) {
+                minDateStr = getRelativeDate(-2);
+                maxDateStr = getRelativeDate(10);
+            }
+
+            const minDate = new Date(minDateStr);
+            const maxDate = new Date(maxDateStr);
+            minDate.setDate(minDate.getDate() - 1);
+            maxDate.setDate(maxDate.getDate() + 2);
+
+            const totalDays = Math.max(10, Math.round((maxDate - minDate) / (1000 * 60 * 60 * 24)) + 1);
+            const dayWidth = 42; // px per day
+            const timelineWidth = totalDays * dayWidth;
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            // Build Date Header Columns & Today Line Offset
+            let dateHeaderHtml = '';
+            let todayOffsetPx = -1;
+            const monthsShort = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+            for (let i = 0; i < totalDays; i++) {
+                const cur = new Date(minDate);
+                cur.setDate(minDate.getDate() + i);
+                const curStr = cur.toISOString().split('T')[0];
+                const isToday = curStr === todayStr;
+                const isWeekend = cur.getDay() === 0 || cur.getDay() === 6;
+
+                if (isToday) {
+                    todayOffsetPx = i * dayWidth + (dayWidth / 2);
+                }
+
+                dateHeaderHtml += `
+                    <div style="width: ${dayWidth}px" class="shrink-0 text-center py-1.5 border-r border-slate-200 text-[10px] select-none ${isToday ? 'bg-rose-50 text-rose-700 font-bold' : isWeekend ? 'bg-slate-100/90 text-slate-400' : 'text-slate-600'}">
+                        <div>${cur.getDate()}</div>
+                        <div class="text-[9px] opacity-80">${monthsShort[cur.getMonth()]}</div>
+                    </div>
+                `;
+            }
+
+            // Build Gantt Rows
+            let ganttRowsHtml = '';
+
+            filteredData.forEach(machine => {
+                const rollup = getMachineRollup(machine);
+                const isExpanded = machine.expanded !== false;
+
+                // Calculate Parent Summary Bracket
+                let parentBarHtml = '';
+                if (rollup.totalCount > 0) {
+                    const mStart = new Date(rollup.startDate);
+                    const mEnd = new Date(rollup.endDate);
+                    const offsetDays = Math.max(0, Math.round((mStart - minDate) / (1000 * 60 * 60 * 24)));
+                    const spanDays = Math.max(1, Math.round((mEnd - mStart) / (1000 * 60 * 60 * 24)) + 1);
+                    const leftPx = offsetDays * dayWidth + 2;
+                    const widthPx = Math.max(dayWidth - 4, spanDays * dayWidth - 4);
+
+                    parentBarHtml = `
+                        <div style="left: ${leftPx}px; width: ${widthPx}px;"
+                            class="absolute h-5 rounded-md bg-slate-800 border border-slate-900 shadow-xs flex items-center px-2 text-white text-[10px] font-semibold overflow-hidden">
+                            <div class="absolute inset-y-0 left-0 bg-emerald-500/40" style="width: ${rollup.progress}%"></div>
+                            <span class="relative z-10 truncate">รวม ${rollup.progress}% (${spanDays} วัน)</span>
+                        </div>
+                    `;
+                }
+
+                // Parent Row
+                ganttRowsHtml += `
+                    <div class="flex items-center bg-slate-100/90 border-b border-slate-200">
+                        <div class="w-64 sm:w-72 shrink-0 px-3 py-2 border-r border-slate-200 sticky left-0 bg-slate-100 z-20 flex items-center gap-1.5">
+                            <button onclick="toggleExpandMachine('${machine.id}')" class="p-0.5 rounded hover:bg-slate-200 text-slate-700 cursor-pointer">
+                                <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <div class="truncate">
+                                <span class="text-[11px] font-bold text-slate-900">${escapeHtml(machine.code)}</span>
+                                <span class="text-[11px] font-semibold text-slate-700 ml-1">${escapeHtml(machine.name)}</span>
+                            </div>
+                        </div>
+                        <div style="width: ${timelineWidth}px; background-size: ${dayWidth}px 100%;" class="relative h-9 gantt-grid flex items-center shrink-0">
+                            ${todayOffsetPx >= 0 ? `<div style="left: ${todayOffsetPx}px" class="absolute inset-y-0 w-0.5 bg-rose-500/70 z-10 pointer-events-none"></div>` : ''}
+                            ${parentBarHtml}
+                        </div>
+                    </div>
+                `;
+
+                // Child Subtask Rows
+                if (isExpanded) {
+                    (machine.visibleSubtasks || []).forEach(st => {
+                        const cat = CATEGORIES[st.category] || CATEGORIES.other;
+                        const s = new Date(st.startDate);
+                        const e = new Date(st.endDate);
+                        const offsetDays = Math.max(0, Math.round((s - minDate) / (1000 * 60 * 60 * 24)));
+                        const durDays = Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1);
+                        const leftPx = offsetDays * dayWidth + 2;
+                        const widthPx = Math.max(dayWidth - 4, durDays * dayWidth - 4);
+                        const prog = Number(st.progress || 0);
+
+                        const tooltipPayload = encodeURIComponent(JSON.stringify({
+                            machine: `${machine.code} - ${machine.name}`,
+                            category: cat.label,
+                            title: st.title,
+                            team: st.team || '-',
+                            dates: `${formatThaiDate(st.startDate)} - ${formatThaiDate(st.endDate)} (${durDays} วัน)`,
+                            progress: `${prog}%`,
+                            notes: st.notes || ''
+                        }));
+
+                        ganttRowsHtml += `
+                            <div class="flex items-center bg-white border-b border-slate-100 hover:bg-slate-50 transition">
+                                <div class="w-64 sm:w-72 shrink-0 pl-7 pr-3 py-2 border-r border-slate-200 sticky left-0 bg-white z-20 flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full shrink-0 ${cat.dotClass}"></span>
+                                    <span class="text-[11px] text-slate-700 truncate" title="${escapeHtml(st.title)}">${escapeHtml(st.title)}</span>
+                                </div>
+                                <div style="width: ${timelineWidth}px; background-size: ${dayWidth}px 100%;" class="relative h-9 gantt-grid flex items-center shrink-0">
+                                    ${todayOffsetPx >= 0 ? `<div style="left: ${todayOffsetPx}px" class="absolute inset-y-0 w-0.5 bg-rose-500/70 z-10 pointer-events-none"></div>` : ''}
+                                    <div onclick="openSubtaskModal('${machine.id}', '${st.id}')"
+                                        onmouseenter="showGanttTooltip(event, '${tooltipPayload}')"
+                                        onmousemove="moveGanttTooltip(event)"
+                                        onmouseleave="hideGanttTooltip()"
+                                        style="left: ${leftPx}px; width: ${widthPx}px;"
+                                        class="absolute h-6 rounded-md border shadow-xs cursor-pointer flex items-center px-2 text-white text-[10px] font-medium overflow-hidden transition-transform hover:scale-[1.01] ${cat.barClass}">
+                                        <div class="absolute inset-y-0 left-0 bg-black/20 pointer-events-none" style="width: ${prog}%"></div>
+                                        <span class="relative z-10 truncate drop-shadow-xs">${cat.label} • ${prog}%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+            });
+
+            container.innerHTML = `
+                <div class="min-w-max">
+                    <!-- Gantt Header -->
+                    <div class="flex bg-slate-50 border-b border-slate-200">
+                        <div class="w-64 sm:w-72 shrink-0 px-3 py-2 border-r border-slate-200 font-bold text-xs text-slate-700 flex items-center sticky left-0 bg-slate-50 z-30">
+                            เครื่องจักร / งานย่อย (WBS)
+                        </div>
+                        <div class="flex shrink-0 relative">
+                            ${dateHeaderHtml}
+                        </div>
+                    </div>
+                    <!-- Gantt Rows -->
+                    <div>
+                        ${ganttRowsHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Gantt Hover Tooltip Handlers
+        function showGanttTooltip(e, encodedData) {
+            const data = JSON.parse(decodeURIComponent(encodedData));
+            const tip = document.getElementById('gantt-tooltip');
+            tip.innerHTML = `
+                <div class="font-bold text-amber-400 text-[11px]">${escapeHtml(data.machine)}</div>
+                <div class="font-semibold text-white">${escapeHtml(data.title)}</div>
+                <div class="text-slate-300 text-[11px] pt-1 border-t border-slate-700 space-y-0.5">
+                    <div><span class="text-slate-400">หมวดงาน:</span> ${escapeHtml(data.category)}</div>
+                    <div><span class="text-slate-400">ทีมรับผิดชอบ:</span> ${escapeHtml(data.team)}</div>
+                    <div><span class="text-slate-400">ระยะเวลา:</span> ${escapeHtml(data.dates)}</div>
+                    <div><span class="text-slate-400">ความคืบหน้า:</span> <span class="text-emerald-400 font-bold">${escapeHtml(data.progress)}</span></div>
+                    ${data.notes ? `<div class="text-amber-200 pt-0.5">หมายเหตุ: ${escapeHtml(data.notes)}</div>` : ''}
+                </div>
+            `;
+            tip.classList.remove('hidden');
+            moveGanttTooltip(e);
+        }
+
+        function moveGanttTooltip(e) {
+            const tip = document.getElementById('gantt-tooltip');
+            const x = Math.min(window.innerWidth - 330, e.clientX + 14);
+            const y = Math.min(window.innerHeight - 160, e.clientY + 14);
+            tip.style.left = x + 'px';
+            tip.style.top = y + 'px';
+        }
+
+        function hideGanttTooltip() {
+            document.getElementById('gantt-tooltip').classList.add('hidden');
+        }
+
+        // ==========================================
+        // 9. SUB-TASK INTERACTIONS (SLIDER, MOVE, CRUD)
+        // ==========================================
+        function updateSubtaskProgress(machineId, subtaskId, val) {
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+            const st = m.subtasks.find(x => x.id === subtaskId);
+            if (!st) return;
+            st.progress = Number(val);
+            saveToStorage();
+            renderApp();
+        }
+
+        function moveSubtask(machineId, subtaskId, direction) {
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+            const idx = m.subtasks.findIndex(x => x.id === subtaskId);
+            if (idx === -1) return;
+            const targetIdx = idx + direction;
+            if (targetIdx < 0 || targetIdx >= m.subtasks.length) return;
+
+            const temp = m.subtasks[idx];
+            m.subtasks[idx] = m.subtasks[targetIdx];
+            m.subtasks[targetIdx] = temp;
+            saveToStorage();
+            renderApp();
+        }
+
+        function deleteSubtask(machineId, subtaskId) {
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+            const st = m.subtasks.find(x => x.id === subtaskId);
+            if (!st) return;
+
+            openConfirmModal(
+                'ยืนยันการลบงานย่อย',
+                `ต้องการลบขั้นตอน "${st.title}" ออกจากเครื่อง ${m.code} ใช่หรือไม่?`,
+                () => {
+                    m.subtasks = m.subtasks.filter(x => x.id !== subtaskId);
+                    saveToStorage();
+                    renderApp();
+                    showToast('ลบรายการงานย่อยเรียบร้อยแล้ว', 'warning');
+                }
+            );
+        }
+
+        function deleteMachine(machineId) {
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+            openConfirmModal(
+                'ยืนยันการลบเครื่องจักร',
+                `ต้องการลบเครื่องจักร "${m.code} - ${m.name}" และงานย่อยทั้งหมด (${m.subtasks.length} รายการ) ใช่หรือไม่?`,
+                () => {
+                    machines = machines.filter(x => x.id !== machineId);
+                    saveToStorage();
+                    renderApp();
+                    showToast('ลบเครื่องจักรเรียบร้อยแล้ว', 'warning');
+                }
+            );
+        }
+
+        // ==========================================
+        // 10. MODALS: MACHINE (WITH TEMPLATE CHECKLIST)
+        // ==========================================
+        function openMachineModal(machineId = null) {
+            const modal = document.getElementById('machine-modal');
+            const titleEl = document.getElementById('machine-modal-title');
+            const checklistBox = document.getElementById('template-checklist-box');
+            document.getElementById('machine-form').reset();
+
+            if (machineId) {
+                const m = machines.find(x => x.id === machineId);
+                if (!m) return;
+                titleEl.innerHTML = `<i data-lucide="edit-3" class="w-5 h-5 text-amber-400"></i> <span>แก้ไขข้อมูลเครื่องจักร</span>`;
+                document.getElementById('edit-machine-id').value = m.id;
+                document.getElementById('m-code').value = m.code;
+                document.getElementById('m-name').value = m.name;
+                document.getElementById('m-zone').value = m.zone;
+                checklistBox.classList.add('hidden');
+            } else {
+                titleEl.innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-amber-400"></i> <span>เพิ่มเครื่องจักรใหม่พร้อมสร้างแผนงานย่อย</span>`;
+                document.getElementById('edit-machine-id').value = '';
+                document.getElementById('m-code').value = `MC-0${machines.length + 1}`;
+                document.getElementById('template-start-date').value = getRelativeDate(0);
+                checklistBox.classList.remove('hidden');
+                renderTemplateChecklist();
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function renderTemplateChecklist() {
+            const container = document.getElementById('template-items-container');
+            const templateOrder = ['flooring', 'installation', 'piping', 'electrical', 'commissioning'];
+
+            container.innerHTML = templateOrder.map(key => {
+                const cat = CATEGORIES[key];
+                return `
+                    <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
+                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-[200px]">
+                            <input type="checkbox" checked data-tpl-cat="${key}" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-semibold border ${cat.badgeClass}">${cat.label}</span>
+                            <span class="text-xs text-slate-700 truncate">${cat.defaultTitle}</span>
+                        </label>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[11px] text-slate-500">ระยะเวลา:</span>
+                            <input type="number" min="1" max="60" value="${cat.defaultDays}" data-tpl-days="${key}"
+                                class="w-14 px-2 py-1 text-xs text-center border border-slate-300 rounded-md">
+                            <span class="text-[11px] text-slate-500">วัน</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function closeMachineModal() {
+            const modal = document.getElementById('machine-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveMachine(e) {
+            e.preventDefault();
+            const editId = document.getElementById('edit-machine-id').value;
+            const code = document.getElementById('m-code').value.trim();
+            const name = document.getElementById('m-name').value.trim();
+            const zone = document.getElementById('m-zone').value.trim();
+
+            if (editId) {
+                const m = machines.find(x => x.id === editId);
+                if (m) {
+                    m.code = code;
+                    m.name = name;
+                    m.zone = zone;
+                }
+                showToast('อัปเดตข้อมูลเครื่องจักรเรียบร้อยแล้ว');
+            } else {
+                const generatedSubtasks = [];
+                let cursorDate = document.getElementById('template-start-date').value || getRelativeDate(0);
+
+                const checkboxes = document.querySelectorAll('input[data-tpl-cat]:checked');
+                checkboxes.forEach((cb, idx) => {
+                    const catKey = cb.getAttribute('data-tpl-cat');
+                    const cat = CATEGORIES[catKey];
+                    const daysInput = document.querySelector(`input[data-tpl-days="${catKey}"]`);
+                    const dur = Math.max(1, Number(daysInput ? daysInput.value : cat.defaultDays));
+                    const endDate = addDays(cursorDate, dur - 1);
+
+                    generatedSubtasks.push({
+                        id: 'st-' + Date.now() + '-' + idx,
+                        category: catKey,
+                        title: cat.defaultTitle,
+                        team: cat.defaultTeam,
+                        startDate: cursorDate,
+                        endDate: endDate,
+                        progress: 0,
+                        notes: ''
+                    });
+
+                    // Next task starts the following day
+                    cursorDate = addDays(endDate, 1);
+                });
+
+                machines.push({
+                    id: 'mc-' + Date.now(),
+                    code,
+                    name,
+                    zone,
+                    expanded: true,
+                    subtasks: generatedSubtasks
+                });
+                showToast(`เพิ่มเครื่องจักร ${code} พร้อมงานย่อย ${generatedSubtasks.length} รายการเรียบร้อย`);
+            }
+
+            saveToStorage();
+            closeMachineModal();
+            renderApp();
+        }
+
+        // ==========================================
+        // 11. MODALS: SUB-TASK ADD / EDIT
+        // ==========================================
+        function openSubtaskModal(machineId, subtaskId = null) {
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+
+            const modal = document.getElementById('subtask-modal');
+            const titleEl = document.getElementById('subtask-modal-title');
+            document.getElementById('subtask-form').reset();
+            document.getElementById('st-machine-id').value = machineId;
+            document.getElementById('subtask-machine-label').innerText = `เครื่องจักร: ${m.code} - ${m.name} (${m.zone})`;
+
+            if (subtaskId) {
+                const st = m.subtasks.find(x => x.id === subtaskId);
+                if (!st) return;
+                titleEl.innerHTML = `<i data-lucide="pencil" class="w-4 h-4 text-amber-400"></i> <span>แก้ไขรายละเอียดงานย่อย</span>`;
+                document.getElementById('st-id').value = st.id;
+                document.getElementById('st-category').value = st.category;
+                document.getElementById('st-team').value = st.team || '';
+                document.getElementById('st-title').value = st.title;
+                document.getElementById('st-start').value = st.startDate;
+                document.getElementById('st-end').value = st.endDate;
+                document.getElementById('st-progress').value = st.progress;
+                document.getElementById('st-progress-val').innerText = st.progress + '%';
+                document.getElementById('st-notes').value = st.notes || '';
+            } else {
+                titleEl.innerHTML = `<i data-lucide="plus-circle" class="w-4 h-4 text-amber-400"></i> <span>เพิ่มรายการงานย่อยใหม่</span>`;
+                document.getElementById('st-id').value = '';
+                document.getElementById('st-category').value = 'installation';
+                document.getElementById('st-team').value = CATEGORIES.installation.defaultTeam;
+                document.getElementById('st-title').value = '';
+
+                // Default start date right after the last subtask of this machine
+                const lastSub = m.subtasks[m.subtasks.length - 1];
+                const defaultStart = lastSub ? addDays(lastSub.endDate, 1) : getRelativeDate(0);
+                document.getElementById('st-start').value = defaultStart;
+                document.getElementById('st-end').value = addDays(defaultStart, 2);
+                document.getElementById('st-progress').value = 0;
+                document.getElementById('st-progress-val').innerText = '0%';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function suggestTaskTitle() {
+            const stId = document.getElementById('st-id').value;
+            if (stId) return; // Don't overwrite when editing
+            const catKey = document.getElementById('st-category').value;
+            const cat = CATEGORIES[catKey];
+            if (cat) {
+                document.getElementById('st-team').value = cat.defaultTeam;
+                if (!document.getElementById('st-title').value.trim()) {
+                    document.getElementById('st-title').placeholder = `เช่น ${cat.defaultTitle}`;
+                }
+            }
+        }
+
+        function closeSubtaskModal() {
+            const modal = document.getElementById('subtask-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSubtask(e) {
+            e.preventDefault();
+            const machineId = document.getElementById('st-machine-id').value;
+            const stId = document.getElementById('st-id').value;
+            const m = machines.find(x => x.id === machineId);
+            if (!m) return;
+
+            const startDate = document.getElementById('st-start').value;
+            let endDate = document.getElementById('st-end').value;
+            if (endDate < startDate) endDate = startDate;
+
+            const subData = {
+                id: stId || 'st-' + Date.now(),
+                category: document.getElementById('st-category').value,
+                title: document.getElementById('st-title').value.trim(),
+                team: document.getElementById('st-team').value.trim(),
+                startDate,
+                endDate,
+                progress: Number(document.getElementById('st-progress').value),
+                notes: document.getElementById('st-notes').value.trim()
+            };
+
+            if (stId) {
+                const idx = m.subtasks.findIndex(x => x.id === stId);
+                if (idx !== -1) m.subtasks[idx] = subData;
+                showToast('อัปเดตรายละเอียดงานย่อยเรียบร้อยแล้ว');
+            } else {
+                m.subtasks.push(subData);
+                m.expanded = true;
+                showToast('เพิ่มงานย่อยใหม่เข้าสู่แผนงานเรียบร้อยแล้ว');
+            }
+
+            saveToStorage();
+            closeSubtaskModal();
+            renderApp();
+        }
+
+        // ==========================================
+        // 12. MULTI-SHEET EXCEL EXPORT (.XLSX)
+        // ==========================================
+        function exportToExcel() {
+            if (machines.length === 0) {
+                showToast('ไม่มีข้อมูลสำหรับ Export กรุณาเพิ่มเครื่องจักรก่อน', 'warning');
+                return;
+            }
+
+            try {
+                const wb = XLSX.utils.book_new();
+
+                // ------------------------------------------
+                // SHEET 1: Detailed_Schedule
+                // ------------------------------------------
+                const detailedRows = [];
+                machines.forEach(m => {
+                    (m.subtasks || []).forEach(st => {
+                        const cat = CATEGORIES[st.category] || CATEGORIES.other;
+                        const prog = Number(st.progress || 0);
+                        const statusText = prog >= 100 ? 'เสร็จสิ้น (Completed)' : prog > 0 ? 'กำลังดำเนินการ (In Progress)' : 'ยังไม่เริ่ม (Not Started)';
+                        detailedRows.push({
+                            'รหัสเครื่อง': m.code,
+                            'ชื่อเครื่องจักร': m.name,
+                            'โซน': m.zone,
+                            'หมวดงาน': cat.label,
+                            'รายละเอียดงานย่อย': st.title,
+                            'ผู้รับผิดชอบ': st.team || '-',
+                            'วันที่เริ่ม': st.startDate,
+                            'วันที่สิ้นสุด': st.endDate,
+                            'จำนวนวัน': getDurationDays(st.startDate, st.endDate),
+                            'ความคืบหน้า %': prog,
+                            'สถานะ': statusText,
+                            'หมายเหตุ': st.notes || '-'
+                        });
+                    });
+                });
+
+                const wsDetailed = XLSX.utils.json_to_sheet(detailedRows.length > 0 ? detailedRows : [{ 'แจ้งเตือน': 'ยังไม่มีรายการงานย่อย' }]);
+                wsDetailed['!cols'] = [
+                    { wch: 14 }, // รหัสเครื่อง
+                    { wch: 34 }, // ชื่อเครื่องจักร
+                    { wch: 24 }, // โซน
+                    { wch: 18 }, // หมวดงาน
+                    { wch: 44 }, // รายละเอียดงานย่อย
+                    { wch: 24 }, // ผู้รับผิดชอบ
+                    { wch: 14 }, // วันที่เริ่ม
+                    { wch: 14 }, // วันที่สิ้นสุด
+                    { wch: 12 }, // จำนวนวัน
+                    { wch: 15 }, // ความคืบหน้า %
+                    { wch: 24 }, // สถานะ
+                    { wch: 40 }  // หมายเหตุ
+                ];
+                XLSX.utils.book_append_sheet(wb, wsDetailed, 'Detailed_Schedule');
+
+                // ------------------------------------------
+                // SHEET 2: Machine_Summary
+                // ------------------------------------------
+                const summaryRows = machines.map(m => {
+                    const r = getMachineRollup(m);
+                    return {
+                        'รหัสเครื่อง': m.code,
+                        'ชื่อเครื่องจักร': m.name,
+                        'โซน': m.zone,
+                        'วันที่เริ่มติดตั้ง': r.totalCount > 0 ? r.startDate : '-',
+                        'วันที่แล้วเสร็จ': r.totalCount > 0 ? r.endDate : '-',
+                        'ระยะเวลารวม (วัน)': r.duration,
+                        'จำนวนงานย่อย': r.totalCount,
+                        'งานที่เสร็จแล้ว': r.completedCount,
+                        'ความคืบหน้าภาพรวม %': r.progress,
+                        'สถานะ': r.statusLabel
+                    };
+                });
+
+                const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+                wsSummary['!cols'] = [
+                    { wch: 14 }, // รหัสเครื่อง
+                    { wch: 36 }, // ชื่อเครื่องจักร
+                    { wch: 24 }, // โซน
+                    { wch: 16 }, // วันที่เริ่มติดตั้ง
+                    { wch: 16 }, // วันที่แล้วเสร็จ
+                    { wch: 18 }, // ระยะเวลารวม (วัน)
+                    { wch: 15 }, // จำนวนงานย่อย
+                    { wch: 16 }, // งานที่เสร็จแล้ว
+                    { wch: 20 }, // ความคืบหน้าภาพรวม %
+                    { wch: 18 }  // สถานะ
+                ];
+                XLSX.utils.book_append_sheet(wb, wsSummary, 'Machine_Summary');
+
+                // ------------------------------------------
+                // SHEET 3: By_Work_Category
+                // ------------------------------------------
+                const catOrder = ['flooring', 'installation', 'piping', 'electrical', 'commissioning', 'other'];
+                const byCategoryRows = [];
+
+                catOrder.forEach(catKey => {
+                    const cat = CATEGORIES[catKey];
+                    machines.forEach(m => {
+                        (m.subtasks || [])
+                            .filter(st => st.category === catKey)
+                            .forEach(st => {
+                                const prog = Number(st.progress || 0);
+                                byCategoryRows.push({
+                                    'หมวดงาน (Work Category)': cat.label,
+                                    'รหัสเครื่อง': m.code,
+                                    'ชื่อเครื่องจักร': m.name,
+                                    'โซน': m.zone,
+                                    'รายละเอียดงานย่อย': st.title,
+                                    'ทีมรับผิดชอบ / ผู้รับเหมา': st.team || '-',
+                                    'วันที่เริ่ม': st.startDate,
+                                    'วันที่สิ้นสุด': st.endDate,
+                                    'จำนวนวัน': getDurationDays(st.startDate, st.endDate),
+                                    'ความคืบหน้า %': prog,
+                                    'หมายเหตุ': st.notes || '-'
+                                });
+                            });
+                    });
+                });
+
+                const wsByCat = XLSX.utils.json_to_sheet(byCategoryRows.length > 0 ? byCategoryRows : [{ 'แจ้งเตือน': 'ไม่มีข้อมูล' }]);
+                wsByCat['!cols'] = [
+                    { wch: 22 }, // หมวดงาน
+                    { wch: 14 }, // รหัสเครื่อง
+                    { wch: 34 }, // ชื่อเครื่องจักร
+                    { wch: 22 }, // โซน
+                    { wch: 44 }, // รายละเอียดงานย่อย
+                    { wch: 24 }, // ทีมรับผิดชอบ
+                    { wch: 14 }, // วันที่เริ่ม
+                    { wch: 14 }, // วันที่สิ้นสุด
+                    { wch: 12 }, // จำนวนวัน
+                    { wch: 15 }, // ความคืบหน้า %
+                    { wch: 40 }  // หมายเหตุ
+                ];
+                XLSX.utils.book_append_sheet(wb, wsByCat, 'By_Work_Category');
+
+                // Download File
+                const todayFileStr = new Date().toISOString().split('T')[0];
+                XLSX.writeFile(wb, `Machine_Installation_Schedule_${todayFileStr}.xlsx`);
+                showToast('Export ไฟล์ Excel 3 ชีต (Detailed, Summary, By Category) สำเร็จ!');
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการสร้างไฟล์ Excel', 'warning');
+            }
+        }
+
+        // ==========================================
+        // 13. UI HELPERS (SETTINGS MENU, CONFIRM, TOAST)
+        // ==========================================
+        function toggleSettingsMenu() {
+            const menu = document.getElementById('settings-menu');
+            menu.classList.toggle('hidden');
+        }
+
+        window.addEventListener('click', (e) => {
+            const menu = document.getElementById('settings-menu');
+            const btn = document.getElementById('settings-btn');
+            if (menu && !menu.contains(e.target) && !btn.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        function openConfirmModal(title, msg, onYes) {
+            document.getElementById('confirm-title').innerText = title;
+            document.getElementById('confirm-msg').innerText = msg;
+            confirmCallback = onYes;
+            const m = document.getElementById('confirm-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeConfirmModal() {
+            const m = document.getElementById('confirm-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        document.getElementById('confirm-yes-btn').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-text').innerText = msg;
+
+            if (type === 'warning') {
+                icon.setAttribute('data-lucide', 'alert-circle');
+                icon.className = 'w-4 h-4 text-amber-400';
+            } else {
+                icon.setAttribute('data-lucide', 'check-circle-2');
+                icon.className = 'w-4 h-4 text-emerald-400';
+            }
+            lucide.createIcons();
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Start App
+        window.onload = initApp;
+    </script>
+</body>
+</html>
